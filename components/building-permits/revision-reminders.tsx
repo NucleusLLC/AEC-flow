@@ -6,6 +6,10 @@
  * deadline; red lamps blink faster on the day and after it. Each row opens the
  * case file, where recording the new version switches the reminder off.
  *
+ * DISMISS on a row switches that light off for the signed-in user only, until
+ * the revision date changes (lib/building-permits/alert-dismissals.ts). When
+ * every row is dismissed the board shrinks to one quiet line with RESTORE.
+ *
  * Renders nothing when nothing is due, so a dashboard with no deadlines looks
  * exactly as it did before.
  */
@@ -14,6 +18,9 @@ import { ArrowUpRight } from "lucide-react";
 import { militaryDate } from "@/lib/building-permits/register";
 import type { PermitRevisionReminder } from "@/lib/building-permits/revision-reminder";
 import { fmt } from "@/lib/i18n/format";
+import { partitionDismissed, revisionAlertKey } from "@/lib/building-permits/alert-dismissals";
+import { DismissAlertButton } from "@/components/building-permits/permit-alert-buttons";
+import { DismissedLine } from "@/components/building-permits/dismissed-line";
 
 function when(r: PermitRevisionReminder, t: (s: string) => string): string {
   if (r.state === "today") return t("Revision due today");
@@ -25,13 +32,20 @@ function when(r: PermitRevisionReminder, t: (s: string) => string): string {
 }
 
 export function RevisionReminders({
-  reminders,
+  reminders: all,
+  dismissed = [],
   t,
 }: {
   reminders: PermitRevisionReminder[];
+  /** Alert keys the signed-in user dismissed. */
+  dismissed?: string[];
   t: (s: string) => string;
 }) {
-  if (reminders.length === 0) return null;
+  if (all.length === 0) return null;
+  const { shown: reminders, hidden } = partitionDismissed(all, revisionAlertKey, dismissed);
+  if (reminders.length === 0) {
+    return <DismissedLine count={hidden.length} label={t("Building permit revisions due")} t={t} />;
+  }
   const urgent = reminders.some((r) => r.state !== "upcoming");
 
   return (
@@ -55,10 +69,10 @@ export function RevisionReminders({
         {reminders.map((r) => {
           const hot = r.state !== "upcoming";
           return (
-            <li key={r.permitId}>
+            <li key={r.permitId} className="flex items-center gap-2">
               <Link
                 href={`/design/building-permits/${r.permitId}`}
-                className="group flex items-center gap-3 py-2.5 transition-colors hover:bg-surface-2"
+                className="group flex min-w-0 flex-1 items-center gap-3 py-2.5 transition-colors hover:bg-surface-2"
               >
                 <span className={hot ? "text-red-500" : "text-amber-500"}>
                   <span className={`reminder-light ${hot ? "reminder-light--fast" : ""}`} aria-hidden />
@@ -79,10 +93,16 @@ export function RevisionReminders({
                 </span>
                 <ArrowUpRight className="h-4 w-4 shrink-0 text-muted group-hover:text-brand" />
               </Link>
+              <DismissAlertButton
+                alertKey={revisionAlertKey(r)}
+                label={t("DISMISS")}
+                title={t("Switch this light off for you until the date changes")}
+              />
             </li>
           );
         })}
       </ul>
+      {hidden.length > 0 && <DismissedLine count={hidden.length} t={t} inline />}
     </section>
   );
 }
