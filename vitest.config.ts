@@ -171,6 +171,8 @@ export default defineConfig({
       "lib/building-permits/print-filter.test.ts",
       // Revision deadline: when the dashboard starts blinking, and when it stops. Pure.
       "lib/building-permits/revision-reminder.test.ts",
+      // DISMISS on the dashboards' permit alerts: personal, tied to one date. Pure.
+      "lib/building-permits/alert-dismissals.test.ts",
       // Permit DEADLINES: yellow, red inside 14 days, blinking inside 3. Pure.
       "lib/building-permits/deadlines.test.ts",
       // Process summary (SITREP): chronology, open actions, the AI dossier, and

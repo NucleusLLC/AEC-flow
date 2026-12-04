@@ -16,6 +16,7 @@ import { ymd } from "@/lib/building-permits/register";
 import { RevisionReminders } from "@/components/building-permits/revision-reminders";
 import { listOpenPermitDeadlines } from "@/lib/data/permit-deadlines";
 import { PermitDeadlineBoard } from "@/components/building-permits/permit-deadline-board";
+import { getMyPermitAlertDismissals } from "@/lib/data/permit-alert-dismissals";
 import { formatDate } from "@/lib/format";
 import { initials } from "@/lib/utils";
 
@@ -46,9 +47,10 @@ export default async function DashboardPage() {
   const { stats, projects, onLeave } = await getDashboardData();
   const recentActivity = await getRecentActivity(8);
   const today = ymd(new Date());
-  const [revisionReminders, permitDeadlines] = await Promise.all([
+  const [revisionReminders, permitDeadlines, dismissedAlerts] = await Promise.all([
     listRevisionReminders(today),
     listOpenPermitDeadlines(),
+    getMyPermitAlertDismissals(),
   ]);
   const session = await getServerSession(authOptions);
   const firstName = session?.user?.name?.trim().split(/\s+/)[0] ?? "";
@@ -118,10 +120,10 @@ export default async function DashboardPage() {
       </div>
 
       {/* Building permit revision deadlines inside their warning window */}
-      <RevisionReminders reminders={revisionReminders} t={t} />
+      <RevisionReminders reminders={revisionReminders} dismissed={dismissedAlerts} t={t} />
 
       {/* PERMIT DEADLINES: yellow, red inside 14 days, blinking red inside 3 */}
-      <PermitDeadlineBoard deadlines={permitDeadlines} today={today} t={t} />
+      <PermitDeadlineBoard deadlines={permitDeadlines} today={today} dismissed={dismissedAlerts} t={t} />
 
       {/* Stat tiles */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

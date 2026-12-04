@@ -340,8 +340,13 @@
  *   until a Director presses "Approve for sending" (who and when are recorded). Changing the fee
  *   or the discount after approval clears it. The register gains an "Awaiting approval" badge and
  *   filter. Below both limits nothing changes. No SQL.
+ * 0.51.0 (04 DEC 2026): feat — DISMISS on the blinking permit alerts. Every row of the dashboard's
+ *   building permit revision reminders and PERMIT DEADLINES board gets a DISMISS button that
+ *   switches that light off for the signed-in user only (stored on their own preferences), until
+ *   the date on that alert changes. A "N dismissed · RESTORE" line brings them back. Recording the
+ *   revision or marking the deadline MET still clears it for everybody. No SQL.
  */
-export const APP_VERSION = "0.50.0";
+export const APP_VERSION = "0.51.0";
 
 /**
  * Bright Turquoise — the colour a version is shown in, everywhere it appears.
