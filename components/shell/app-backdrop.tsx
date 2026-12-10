@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Shuffle } from "lucide-react";
@@ -17,6 +18,7 @@ import {
 } from "@/lib/dashboard/sections";
 import { cardOpacityVars } from "@/lib/dashboard/glass";
 import { cn } from "@/lib/utils";
+import { BACKDROP_TOPBAR_SLOT_ID, useTopbarSlot } from "@/lib/ui/use-topbar-slot";
 
 /** How long the cross-fade to the next photo takes. The hold is a preference. */
 const FADE_MS = 1_000;
@@ -237,6 +239,9 @@ export function AppBackdrop({
   children: React.ReactNode;
 }) {
   const t = useT();
+  // The top bar's slot for the Shuffle button; until it is live the button
+  // keeps its old row above the page.
+  const shuffleSlot = useTopbarSlot(BACKDROP_TOPBAR_SLOT_ID);
   const pathname = usePathname();
   const section = useMemo(() => sectionForPath(pathname), [pathname]);
   const [state, dispatch] = useReducer(
@@ -363,22 +368,40 @@ export function AppBackdrop({
         style={on ? (cardOpacityVars(cardOpacityPercent) as React.CSSProperties) : undefined}
       >
         {on ? (
-          <div className="mb-4 flex justify-end print:hidden">
-            <button
-              type="button"
-              // Not `disabled` during the fade: disabling a focused button blurs
-              // it, so a keyboard user would lose their place for a second. The
-              // reducer already ignores an advance while one is in flight.
-              onClick={() => dispatch({ type: "advance" })}
-              title={state.slots[state.active]?.label ? t(state.slots[state.active]!.label) : undefined}
-              // `dashboard-bg-chip` pulls the same glass knobs as the cards, so
-              // the two never drift apart when the values are tuned.
-              className="dashboard-bg-chip inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium text-muted transition-colors hover:text-fg"
-            >
-              <Shuffle className="h-3.5 w-3.5" />
-              {t("Shuffle background")}
-            </button>
-          </div>
+          shuffleSlot ? (
+            // In the top bar: styled like its neighbours (Full screen), since the
+            // glass-chip knobs only exist inside this wrapper. Label from xl up.
+            createPortal(
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "advance" })}
+                title={state.slots[state.active]?.label ? t(state.slots[state.active]!.label) : t("Shuffle background")}
+                aria-label={t("Shuffle background")}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg print:hidden"
+              >
+                <Shuffle className="h-4 w-4" />
+                <span className="hidden xl:inline">{t("Shuffle background")}</span>
+              </button>,
+              shuffleSlot,
+            )
+          ) : (
+            <div className="mb-4 flex justify-end print:hidden">
+              <button
+                type="button"
+                // Not `disabled` during the fade: disabling a focused button blurs
+                // it, so a keyboard user would lose their place for a second. The
+                // reducer already ignores an advance while one is in flight.
+                onClick={() => dispatch({ type: "advance" })}
+                title={state.slots[state.active]?.label ? t(state.slots[state.active]!.label) : undefined}
+                // `dashboard-bg-chip` pulls the same glass knobs as the cards, so
+                // the two never drift apart when the values are tuned.
+                className="dashboard-bg-chip inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium text-muted transition-colors hover:text-fg"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                {t("Shuffle background")}
+              </button>
+            </div>
+          )
         ) : null}
         {children}
       </div>

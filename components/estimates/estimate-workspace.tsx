@@ -7,7 +7,10 @@ import {
   Tags,
   BookOpen,
   ListChecks,
-  LayoutGrid,
+  ArrowLeft,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
   CalendarClock,
   HardHat,
   Grid2x2,
@@ -115,6 +118,8 @@ export function EstimateWorkspace({
   wiki,
   logoDataUrl,
   footer,
+  projectNumber,
+  onBack,
 }: {
   estimate: CostEstimate;
   priceBook: PriceBook;
@@ -124,6 +129,10 @@ export function EstimateWorkspace({
   wiki: WikiArticle[];
   logoDataUrl?: string | null;
   footer?: import("@/lib/server/practice-config").FooterSettings;
+  /** Shown in the workspace bar beside the project name. */
+  projectNumber?: string;
+  /** Back to the estimates list. */
+  onBack?: () => void;
 }) {
   const t = useT();
   const [tab, setTab] = useState<TabKey>("estimate");
@@ -131,6 +140,11 @@ export function EstimateWorkspace({
   // so the printed output always equals the preview. (Owned here so it survives
   // tab switches.)
   const [preview, setPreview] = useState(false);
+  // Settings drawer (Estimate tab) and the two places in the bar the Estimate
+  // tab renders into. Callback refs, so EstimateView re-renders once they exist.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
+  const [drawerSlot, setDrawerSlot] = useState<HTMLDivElement | null>(null);
   const [est, setEst] = useState<CostEstimate>(estimate);
   const [prices, setPrices] = useState<PriceBook>(priceBook);
   const [templates, setTemplates] = useState<EstimateTemplate[]>(initialTemplates);
@@ -335,45 +349,92 @@ export function EstimateWorkspace({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Module bar */}
-      <Card className="no-print flex flex-wrap items-center gap-2 p-1.5">
-        <div className="inline-flex overflow-hidden rounded-lg border border-border">
-          {TABS.map((tabDef, i) => {
-            const Icon = tabDef.icon;
-            const active = tab === tabDef.key;
-            return (
-              <button
-                key={tabDef.key}
-                type="button"
-                onClick={() => setTab(tabDef.key)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium transition-colors
-                  ${i > 0 ? "border-l border-border" : ""}
-                  ${active ? "bg-slate-800 text-white" : "bg-surface text-muted hover:bg-surface-2 hover:text-fg"}`}
-              >
-                <Icon className="h-4 w-4" />
-                {t(tabDef.label)}
-              </button>
-            );
-          })}
+    <div className="space-y-3">
+      {/* Workspace bar — two lines instead of the old four blocks (page heading,
+          breadcrumb, module bar, sheet header card). Line 1 names the project and
+          carries the live state (saved, total, Save) that the Estimate tab
+          portals into `headerSlot`; line 2 is the tabs and the version / print /
+          settings actions. The set-once controls (pricing, cost database, view,
+          project fields) live in the Settings drawer the Estimate tab portals
+          into `drawerSlot`, so the sheet starts right under this bar. */}
+      <Card className="no-print p-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-3 py-2">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              title={t("All estimates")}
+              aria-label={t("All estimates")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-sm font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span className="hidden lg:inline">{t("All estimates")}</span>
+            </button>
+          ) : null}
+          {projectNumber ? <span className="font-mono text-xs text-faint">{projectNumber}</span> : null}
+          <span className="min-w-0 max-w-[28rem] truncate text-base font-semibold text-fg" title={est.projectName}>
+            {est.projectName}
+          </span>
+          {est.client ? (
+            <span className="hidden max-w-[14rem] truncate rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted md:inline" title={est.client}>
+              {est.client}
+            </span>
+          ) : null}
+          {est.gfa ? (
+            <span className="hidden whitespace-nowrap rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted md:inline">
+              {est.gfa.toLocaleString()} m²
+            </span>
+          ) : null}
+          <Badge tone={locked ? "amber" : "slate"}>{est.version}</Badge>
+
+          {/* Autosave state for the tabs the sheet's own indicator can't reach. */}
+          {tab !== "estimate" && est.id && !locked ? (
+            <span
+              className="hidden items-center gap-1 text-[11px] text-faint sm:inline-flex"
+              title={t("Changes on this tab autosave to the server")}
+            >
+              {bgSaving ? t("Saving…") : bgSaved ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-500" /> {t("Saved")}
+                </>
+              ) : (
+                t("Unsaved…")
+              )}
+            </span>
+          ) : null}
+
+          {/* The Estimate tab's status, total and Save land here. */}
+          <div ref={setHeaderSlot} className="ml-auto flex flex-wrap items-center justify-end gap-2 empty:hidden" />
         </div>
 
-        <div className="ml-auto flex items-center gap-2 pr-1">
-          <span className="hidden items-center gap-1 text-[11px] uppercase tracking-wide text-faint sm:inline-flex">
-            <LayoutGrid className="h-3.5 w-3.5" /> {t("Active template")}
-          </span>
-          {activeTemplate ? (
-            <Badge tone="green">{activeTemplate}</Badge>
-          ) : (
-            <Badge tone="slate">{t("none — blank start")}</Badge>
-          )}
+        <div className="flex flex-wrap items-center gap-2 px-2 py-1.5">
+          <div className="flex flex-wrap items-center gap-0.5">
+            {TABS.map((tabDef) => {
+              const Icon = tabDef.icon;
+              const active = tab === tabDef.key;
+              return (
+                <button
+                  key={tabDef.key}
+                  type="button"
+                  onClick={() => setTab(tabDef.key)}
+                  aria-pressed={active}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors ${
+                    active ? "bg-slate-800 text-white" : "text-muted hover:bg-surface-2 hover:text-fg"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {t(tabDef.label)}
+                </button>
+              );
+            })}
+          </div>
 
           {/* Version — copy to a new version, and freeze the one being superseded. */}
-          <div className="relative flex items-center gap-1.5 border-l border-border pl-2">
-            <Badge tone={locked ? "amber" : "slate"}>{est.version}</Badge>
+          <div className="relative ml-auto flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={toggleLock}
+              aria-label={locked ? t("Locked") : t("Lock")}
               disabled={!est.id || lockBusy}
               title={locked
                 ? t("Unlock — allow edits to this version again")
@@ -386,11 +447,14 @@ export function EstimateWorkspace({
               }`}
             >
               {locked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}
-              {locked ? t("Locked") : t("Lock")}
+              {/* Labels from 1800px; below that the tabs and these share one line
+                  only as icons (the title says what each does). Locked keeps its word. */}
+              <span className={locked ? "" : "hidden min-[1800px]:inline"}>{locked ? t("Locked") : t("Lock")}</span>
             </button>
             <button
               type="button"
               onClick={openDuplicate}
+              aria-label={t("New Version")}
               disabled={!est.id}
               title={t("Copy this estimate into a new, editable version")}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface
@@ -398,7 +462,7 @@ export function EstimateWorkspace({
                 disabled:opacity-40"
             >
               <CopyPlus className="h-4 w-4" />
-              {t("New Version")}
+              <span className="hidden min-[1800px]:inline">{t("New Version")}</span>
             </button>
 
             {dupOpen ? (
@@ -436,34 +500,39 @@ export function EstimateWorkspace({
                 </div>
               </div>
             ) : null}
-          </div>
 
-          {/* Autosave state for the tabs the sheet's own indicator can't reach. */}
-          {tab !== "estimate" && est.id && !locked ? (
-            <span
-              className="hidden items-center gap-1 text-[11px] text-faint sm:inline-flex"
-              title={t("Changes on this tab autosave to the server")}
+            <button
+              type="button"
+              onClick={() => { setTab("estimate"); setPreview(true); }}
+              aria-label={t("Print / PDF")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface
+                px-2.5 text-sm font-medium text-fg transition-colors hover:bg-surface-2"
+              title={t("Open the print preview to print or save as PDF — exactly what prints")}
             >
-              {bgSaving ? t("Saving…") : bgSaved ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-500" /> {t("Saved")}
-                </>
-              ) : (
-                t("Unsaved…")
-              )}
-            </span>
-          ) : null}
+              <FileDown className="h-4 w-4" />
+              <span className="hidden min-[1800px]:inline">{t("Print / PDF")}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => { setTab("estimate"); setPreview(true); }}
-            className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface
-                px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-2"
-            title={t("Open the print preview to print or save as PDF — exactly what prints")}
-          >
-            <FileDown className="h-4 w-4" />
-            {t("Print / PDF")}
-          </button>
+            {/* Settings drawer toggle — Estimate tab only (that is where the
+                drawer's controls live). */}
+            {tab === "estimate" ? (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen((v) => !v)}
+                aria-expanded={settingsOpen}
+                title={t("Project fields, pricing, cost database and view")}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium transition-colors ${
+                  settingsOpen
+                    ? "border-brand/40 bg-brand/10 text-brand"
+                    : "border-border bg-surface text-fg hover:bg-surface-2"
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                {t("Settings")}
+                {settingsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+            ) : null}
+          </div>
         </div>
       </Card>
 
@@ -477,6 +546,9 @@ export function EstimateWorkspace({
           </span>
         </div>
       ) : null}
+
+      {/* The Estimate tab's Settings drawer opens here, over the top of the sheet. */}
+      <div ref={setDrawerSlot} className="no-print relative z-30 empty:hidden" />
 
       {/* Active panel */}
       {tab === "estimate" ? (
@@ -513,6 +585,10 @@ export function EstimateWorkspace({
           newId={newId}
           preview={preview}
           setPreview={setPreview}
+          headerSlot={headerSlot}
+          drawerSlot={drawerSlot}
+          settingsOpen={settingsOpen}
+          setSettingsOpen={setSettingsOpen}
         />
       ) : tab === "budget" ? (
         <BudgetTimelineView

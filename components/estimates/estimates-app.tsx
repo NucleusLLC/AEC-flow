@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect, useRef } from "react";
+import { useState, useTransition, useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { CostEstimate, EstimateProject } from "@/lib/data/estimates";
 import type { PriceItem } from "@/lib/data/price-lists.types";
@@ -22,7 +22,7 @@ import { fmt } from "@/lib/i18n/format";
 
 type PriceBook = { materials: PriceItem[]; equipment: PriceItem[] };
 
-export function EstimatesApp({ projects, startProjects, clients, initialProjectId, baseEstimate, priceBook, normSet, generalConditions, templates, wiki, logoDataUrl, footer }: { projects: EstimateProject[]; startProjects?: EstimateProject[]; /** Clients a project created inline can be filed under. */ clients?: { id: string; name: string }[]; initialProjectId?: string; baseEstimate: CostEstimate; priceBook: PriceBook; normSet: NormSetTask[]; generalConditions: GeneralConditionItem[]; templates: EstimateTemplate[]; wiki: WikiArticle[]; logoDataUrl?: string | null; footer?: FooterSettings }) {
+export function EstimatesApp({ listHeader, projects, startProjects, clients, initialProjectId, baseEstimate, priceBook, normSet, generalConditions, templates, wiki, logoDataUrl, footer }: { /** Page heading, shown on the list screen only. */ listHeader?: ReactNode; projects: EstimateProject[]; startProjects?: EstimateProject[]; /** Clients a project created inline can be filed under. */ clients?: { id: string; name: string }[]; initialProjectId?: string; baseEstimate: CostEstimate; priceBook: PriceBook; normSet: NormSetTask[]; generalConditions: GeneralConditionItem[]; templates: EstimateTemplate[]; wiki: WikiArticle[]; logoDataUrl?: string | null; footer?: FooterSettings }) {
   const t = useT();
   const [selected, setSelected] = useState<EstimateProject | null>(null);
   // The selected estimate's OWN persisted sheet (loaded by id), not the base seed.
@@ -130,22 +130,32 @@ export function EstimatesApp({ projects, startProjects, clients, initialProjectI
   }, [initialProjectId]);
 
   if (!selected) {
-    return <ProjectListView projects={projects} startProjects={startProjects ?? []} clients={clients ?? []} onSelect={openProject} />;
+    return (
+      <>
+        {listHeader}
+        <ProjectListView projects={projects} startProjects={startProjects ?? []} clients={clients ?? []} onSelect={openProject} />
+      </>
+    );
   }
 
   return (
     <div className="space-y-4">
-      <div className="no-print flex flex-wrap items-center gap-2">
-        <button type="button" onClick={close} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg">
-          <ArrowLeft className="h-4 w-4" /> {t("All estimates")}
-        </button>
-        <span className="text-sm text-faint">/</span>
-        <span className="font-mono text-xs text-faint">{selected.projectNumber}</span>
-        <span className="text-sm font-semibold text-fg">{selected.projectName}</span>
-        <span className="text-xs text-muted">· {selected.client}</span>
-      </div>
+      {/* Once the sheet is open the workspace bar carries the back button and the
+          project's name (one bar instead of two); this breadcrumb only shows
+          while the estimate is loading or failed to load. */}
+      {!working ? (
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <button type="button" onClick={close} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg">
+            <ArrowLeft className="h-4 w-4" /> {t("All estimates")}
+          </button>
+          <span className="text-sm text-faint">/</span>
+          <span className="font-mono text-xs text-faint">{selected.projectNumber}</span>
+          <span className="text-sm font-semibold text-fg">{selected.projectName}</span>
+          <span className="text-xs text-muted">· {selected.client}</span>
+        </div>
+      ) : null}
       {working ? (
-        <EstimateWorkspace key={working.id} estimate={working} priceBook={priceBook} normSet={normSet} generalConditions={generalConditions} templates={templates} wiki={wiki} logoDataUrl={logoDataUrl} footer={footer} />
+        <EstimateWorkspace key={working.id} estimate={working} projectNumber={selected.projectNumber} onBack={close} priceBook={priceBook} normSet={normSet} generalConditions={generalConditions} templates={templates} wiki={wiki} logoDataUrl={logoDataUrl} footer={footer} />
       ) : loadFailed ? (
         /* Deliberately offers Retry and nothing else. No editable sheet is
          * mounted, so there is nothing for the autosave to overwrite the stored

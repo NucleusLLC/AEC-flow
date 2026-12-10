@@ -830,6 +830,8 @@ export const estimates: Dict = {
   "The model did not return a structured article.": "モデルが構造化された記事を返しませんでした。",
   "AI request failed.": "AIリクエストに失敗しました。",
   "The copy could not be completed.": "コピーを完了できませんでした。",
+  "Estimate settings": "見積の設定",
+  "Project fields, pricing, cost database and view": "プロジェクト情報、単価、コストデータベース、表示",
   "Copy Section over": "セクションを取り込む",
   "Copy sections over from another Job Order's estimate": "別の作業指示の見積からセクションを取り込む",
   "Complete": "完了",

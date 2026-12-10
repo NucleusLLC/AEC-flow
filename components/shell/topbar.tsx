@@ -13,6 +13,7 @@ import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { useT } from "@/components/i18n/language-provider";
 import type { NotificationItem } from "@/lib/data/notifications.types";
 import { GUIDE_TOPBAR_SLOT_ID, GUIDE_TOPBAR_SLOT_READY } from "@/lib/estimates/interactive-guide";
+import { BACKDROP_TOPBAR_SLOT_ID, TOPBAR_SLOT_READY } from "@/lib/ui/use-topbar-slot";
 
 function usePageTitle(): string {
   const pathname = usePathname();
@@ -42,8 +43,10 @@ export function Topbar({
   // after this top bar is live in the browser, so the button is never put into
   // server markup React has not adopted yet.
   const guideSlot = useRef<HTMLDivElement>(null);
+  const backdropSlot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     guideSlot.current?.setAttribute(GUIDE_TOPBAR_SLOT_READY, "1");
+    backdropSlot.current?.setAttribute(TOPBAR_SLOT_READY, "1");
   }, []);
 
   return (
@@ -83,6 +86,9 @@ export function Topbar({
             language the guide is not offered in, it stays empty and
             (display: contents) takes no room. */}
         <div ref={guideSlot} id={GUIDE_TOPBAR_SLOT_ID} className="contents" />
+        {/* Photo-background users get their Shuffle button here instead of a
+            row of its own above every page. Empty (display: contents) otherwise. */}
+        <div ref={backdropSlot} id={BACKDROP_TOPBAR_SLOT_ID} className="contents" />
         {/* Full-screen toggle (desktop only) — collapses/expands the sidebar. */}
         {onToggleSidebar ? (
           <button

@@ -528,7 +528,7 @@ function GuideOverlay({
 // ---------------------------------------------------------------------------
 
 /** The INTERACTIVE-GUIDE button and tour of one guide. Mount it on the screen the guide explains. */
-export function GuideTour({ guide }: { guide: GuideDefinition }) {
+export function GuideTour({ guide, onRunningChange }: { guide: GuideDefinition; onRunningChange?: (running: boolean) => void }) {
   const { lang } = useLanguage();
   const content = guideEnabledFor(lang) ? guideContentIn(guide, lang) : null;
 
@@ -537,6 +537,13 @@ export function GuideTour({ guide }: { guide: GuideDefinition }) {
   const [startedIn, setStartedIn] = useState<string | null>(null);
   const running = content !== null && startedIn === lang;
   const stop = useCallback(() => setStartedIn(null), []);
+
+  // Tell the host screen when the tour starts and stops (the Estimates editor
+  // opens its Settings drawer so every step has something to light).
+  useEffect(() => {
+    onRunningChange?.(running);
+  }, [running, onRunningChange]);
+  useEffect(() => () => onRunningChange?.(false), [onRunningChange]);
 
   // Is the guide narrated? Asked once when the editor opens, and again when
   // the language changes.

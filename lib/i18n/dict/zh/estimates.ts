@@ -830,6 +830,8 @@ export const estimates: Dict = {
   "The model did not return a structured article.": "模型未返回结构化文章。",
   "AI request failed.": "AI 请求失败。",
   "The copy could not be completed.": "复制未能完成。",
+  "Estimate settings": "预算设置",
+  "Project fields, pricing, cost database and view": "项目信息、定价、成本数据库和视图",
   "Copy Section over": "从其他预算复制分部",
   "Copy sections over from another Job Order's estimate": "从其他工单的预算复制分部",
   "Complete": "完成",
