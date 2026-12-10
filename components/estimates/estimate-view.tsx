@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, useRef, useEffect, useLayoutEffect, Fragment } from "react";
-import { Plus, Trash2, Save, Printer, Check, Eye, X, FileDown, ChevronUp, ChevronDown, ChevronRight, MoreHorizontal, Database, ImagePlus, Bug, TriangleAlert, Copy, Import } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Plus, Trash2, Save, Printer, Check, Eye, X, FileDown, ChevronUp, ChevronDown, ChevronRight, MoreHorizontal, Database, ImagePlus, Bug, TriangleAlert, Copy, Import, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { EstimatePrintDoc, printFit, type PrintControl } from "./estimate-print-doc";
 import type { GrandTotalRow } from "@/lib/estimates/pagination-engine";
 import { computeSections, type ScheduleConfig, type PaymentConfig } from "@/lib/estimates/budget-timeline";
 import { CostSummaryCharts } from "./cost-summary-charts";
 import type { FooterSettings } from "@/lib/server/practice-config";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { EmailButton } from "@/components/email/email-button";
 import { firmName } from "@/lib/firm-identity";
 import { SectionCopy } from "./section-copy";
@@ -115,10 +117,27 @@ type EstimateViewProps = {
    * button opens the SAME EstimatePrintDoc — one renderer, so preview == print. */
   preview: boolean;
   setPreview: (v: boolean) => void;
+  /** Where the workspace bar wants the sheet's status, total and Save. Null = render them inline. */
+  headerSlot?: HTMLElement | null;
+  /** Where the workspace wants the Settings drawer. Null = render it inline. */
+  drawerSlot?: HTMLElement | null;
+  /** Settings drawer open state — the toggle lives in the workspace bar. */
+  settingsOpen?: boolean;
+  setSettingsOpen?: (v: boolean) => void;
 };
 
-export function EstimateView({ est, setEst, templates, setTemplates, activeTemplate, setActiveTemplate, normSet, generalConditions, gcActive, setGcActive, materials, equipment, schedule, payment, budget, takeoff, takeoffSection, usdSecondary, setUsdSecondary, usdRate, setUsdRate, coverOn, setCoverOn, coverImage, setCoverImage, coverFit, setCoverFit, logoDataUrl, footer, newId, preview, setPreview }: EstimateViewProps) {
+export function EstimateView({ est, setEst, templates, setTemplates, activeTemplate, setActiveTemplate, normSet, generalConditions, gcActive, setGcActive, materials, equipment, schedule, payment, budget, takeoff, takeoffSection, usdSecondary, setUsdSecondary, usdRate, setUsdRate, coverOn, setCoverOn, coverImage, setCoverImage, coverFit, setCoverFit, logoDataUrl, footer, newId, preview, setPreview, headerSlot = null, drawerSlot = null, settingsOpen = false, setSettingsOpen = () => {} }: EstimateViewProps) {
   const t = useT();
+  // INTERACTIVE-GUIDE running? Then the Settings drawer is held open, in the page
+  // flow, so the tour can reach the project fields, pricing and view controls.
+  const [guideRunning, setGuideRunning] = useState(false);
+  // Escape closes the Settings drawer.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSettingsOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [settingsOpen, setSettingsOpen]);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -661,7 +680,11 @@ ${!preview ? `@media print {
     const next = [...templates.filter((x) => x.id !== tpl.id), tpl];
     setTemplates(next);
     setActiveTemplate(name);
-    void saveTemplatesAction(next); // persist the firm template library
+    // Persist the firm template library. Only a Director/Admin may replace it
+    // (D-6); anyone else keeps the template on screen and is told it was not saved.
+    void saveTemplatesAction(next).then((r) => {
+      if (!r.ok) setSaveError(r.error);
+    });
   };
 
   // Totals
@@ -808,147 +831,105 @@ ${!preview ? `@media print {
     }
   }
 
-  const body = (
-    <div className="space-y-5">
-      {/* Preview-only centered project line (single row) — mirrors the per-page print header. */}
-      {preview && (
-        <div className="only-preview text-center text-xs leading-tight text-muted">
-          <span className="font-semibold text-fg">{est.projectName}</span> · No. {est.projectId ?? "—"} · {est.location} · {t("Ver")} {est.version} · {est.date}
-        </div>
-      )}
-      {copyOpen ? (
-        <CopyTasksDialog
-          sourceEstimateId={est.id}
-          sourceCurrency={est.currency}
-          categories={est.categories}
-          selection={{ sections: [...selSections], items: [...selItems] }}
-          onClose={() => setCopyOpen(false)}
-          onCopied={() => clearSelection()}
-        />
+  // ── Sheet header pieces (rendered into the workspace bar / Settings drawer) ──
+  const headerBar = (
+    <>
+      <span data-guide="est-status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-faint">
+        <span className={`h-2 w-2 rounded-full ${saving ? "bg-amber-400" : saved ? "bg-emerald-500" : "bg-slate-400"}`} aria-hidden />
+        {saving ? t("Saving…") : saved ? t("All changes saved") : t("Autosaves as you type")}
+      </span>
+      {saveError ? <span className="text-xs text-red-600" title={t(saveError)}>{t("Save failed")}</span> : null}
+      {/* COPY2ANOTHER/NEW PROJECT shows here only once tasks are ticked; it is
+          always in the Settings drawer, disabled with the reason. */}
+      {selectedTaskCount > 0 ? (
+        <>
+          <button
+            type="button"
+            onClick={clearSelection}
+            className="no-print text-xs font-medium text-muted underline decoration-dotted hover:text-fg"
+            title={t("Clear the selection")}
+          >
+            {fmt(t("{count} selected · clear"), { count: selectedTaskCount })}
+          </button>
+          <button type="button" onClick={() => setCopyOpen(true)} className={`${ghostBtn} no-print`}>
+            <Copy className="h-4 w-4" /> {t("Copy to project")}
+          </button>
+        </>
       ) : null}
-      {copyOverOpen ? (
-        <CopySectionOverDialog
-          targetEstimateId={est.id}
-          targetCurrency={est.currency}
-          newId={newId}
-          onClose={() => setCopyOverOpen(false)}
-          onCopy={(cats) => {
-            setEst((e) => ({ ...e, categories: [...e.categories, ...cats] }));
-            setSaved(false);
-          }}
-        />
-      ) : null}
-
-      {/* Header / meta — editing controls; hidden in preview & print (preview shows the centered line above). */}
-      {!preview && (
-      <Card className="est-card no-print p-5">
-        {/* Row 1 — title + primary actions */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          {/* Title only. The Template badge and Print/PDF used to live here too — both are
-              already in the workspace bar directly above, and a control shown twice reads
-              as two different controls. */}
-          {/* `flex-1`, not just `min-w-0`: without it this column shrink-to-fits
-              and the field sat at 298px on a 976px card, whatever the window
-              width — so "Vanke Real Estate VBA Building" (302px of text) lost its
-              last letter and every longer name lost more. `max-w-md` was never the
-              binding limit; the column simply never claimed the free space beside
-              the buttons, which are `shrink-0` and take what they need first. */}
-          <div className="min-w-0 flex-1">
-            <input
-              value={est.projectName}
-              onChange={(e) => patchMeta({ projectName: e.target.value })}
-              title={est.projectName}
-              className="w-full max-w-3xl rounded-md bg-transparent text-xl font-semibold text-fg outline-none focus:bg-brand/5"
-              aria-label={t("Project name")}
-            />
-            <div data-guide="est-status" className="mt-0.5 text-xs text-faint">
-              {saving ? t("Saving…") : saved ? t("All changes saved") : t("Autosaves as you type")}
-            </div>
-          </div>
-
-          {/* One primary action (Save). The occasional ones sit behind ⋯ so they stop
-              competing with it for attention. */}
-          <div className="flex shrink-0 items-center gap-2">
-            <EstimateGuide />
-            {saveError ? <span className="self-center text-xs text-red-600" title={t(saveError)}>{t("Save failed")}</span> : null}
-            {/* COPY2ANOTHER/NEW PROJECT. Always present, so the checkmarks beside
-                each task have a visible purpose, and disabled with the reason
-                until something is ticked — a control that appears only once you
-                have guessed the gesture teaches nobody. */}
-            {selectedTaskCount > 0 ? (
-              <button
-                type="button"
-                onClick={clearSelection}
-                className="no-print self-center text-xs font-medium text-muted underline decoration-dotted hover:text-fg"
-                title={t("Clear the selection")}
-              >
-                {fmt(t("{count} selected · clear"), { count: selectedTaskCount })}
+      {/* TOTAL CONSTRUCTION COST — same grandTotal the summary and the printed
+          sheet use (direct cost + general conditions + profit + BBO). Both units
+          show without the "$ USD" switch: that switch governs print, this is the
+          quick read on screen. No USD line when there is no rate. */}
+      <div data-guide="est-total" className="flex flex-col items-end leading-tight" title={t("Total construction cost")}>
+        <span className="whitespace-nowrap text-lg font-bold tabular-nums text-fg">
+          {est.currency} {nf0(grandTotal)}
+        </span>
+        {usdRate > 0 && est.currency.toUpperCase() !== "USD" ? (
+          <span className="whitespace-nowrap text-[11px] font-semibold tabular-nums text-brand">
+            $ {nf0(usdAmt(grandTotal))} USD <span className="font-normal text-faint">@ {usdRate.toFixed(4)}</span>
+          </span>
+        ) : null}
+      </div>
+      <EstimateGuide onRunningChange={setGuideRunning} />
+      <button onClick={onSave} type="button" disabled={saving} className={brandBtn}><Save className="h-4 w-4" /> {saving ? t("Saving…") : t("Save")}</button>
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setMoreOpen((v) => !v)}
+          aria-expanded={moreOpen}
+          aria-label={t("More actions")}
+          title={t("More actions")}
+          className={`${ghostBtn} px-2`}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
+        {moreOpen ? (
+          <>
+            <div className="fixed inset-0 z-20" onClick={() => setMoreOpen(false)} />
+            <div className="absolute right-0 top-10 z-30 flex w-56 flex-col gap-1 rounded-lg border border-border bg-surface p-2 shadow-xl">
+              <SectionCopy
+                categories={est.categories}
+                onPaste={(cats) => {
+                  setEst((e) => ({ ...e, categories: [...e.categories, ...cats] }));
+                  setSaved(false);
+                }}
+              />
+              <EmailButton subject={`Estimate — ${est.projectName} (${est.version})`} attachment={`${est.projectName} — Estimate ${est.version}.pdf`} />
+              <button onClick={() => { setMoreOpen(false); setPreview(true); }} type="button" className={`${ghostBtn} w-full justify-start`}>
+                <Eye className="h-4 w-4" /> {t("Preview & Print")}
               </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setCopyOpen(true)}
-              disabled={selectedTaskCount === 0}
-              title={
-                selectedTaskCount === 0
-                  ? t("Tick the tasks or sections you want to copy, then press this.")
-                  : selectedTaskCount === 1
-                    ? t("Copy 1 selected task to another project")
-                    : fmt(t("Copy {count} selected tasks to another project"), { count: selectedTaskCount })
-              }
-              className={`${ghostBtn} no-print disabled:cursor-not-allowed disabled:opacity-40`}
-            >
-              <Copy className="h-4 w-4" /> {t("Copy to project")}
-            </button>
-            {/* COPY SECTION OVER — the reverse of "Copy to project": pull sections
-                from another Job Order's estimate into this one. A locked version is
-                frozen, so the button says so instead of copying into it. */}
-            <button
-              type="button"
-              onClick={() => setCopyOverOpen(true)}
-              disabled={est.locked}
-              title={est.locked ? t("This version is locked. Unlock it before making changes.") : t("Copy sections over from another Job Order's estimate")}
-              className={`${ghostBtn} no-print disabled:cursor-not-allowed disabled:opacity-40`}
-            >
-              <Import className="h-4 w-4" /> {t("Copy Section over")}
-            </button>
-            <button onClick={onSave} type="button" disabled={saving} className={brandBtn}><Save className="h-4 w-4" /> {saving ? t("Saving…") : t("Save")}</button>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setMoreOpen((v) => !v)}
-                aria-expanded={moreOpen}
-                aria-label={t("More actions")}
-                title={t("More actions")}
-                className={`${ghostBtn} px-2`}
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </button>
-              {moreOpen ? (
-                <>
-                  <div className="fixed inset-0 z-20" onClick={() => setMoreOpen(false)} />
-                  <div className="absolute right-0 top-10 z-30 flex w-56 flex-col gap-1 rounded-lg border border-border bg-surface p-2 shadow-xl">
-                    <SectionCopy
-                      categories={est.categories}
-                      onPaste={(cats) => {
-                        setEst((e) => ({ ...e, categories: [...e.categories, ...cats] }));
-                        setSaved(false);
-                      }}
-                    />
-                    <EmailButton subject={`Estimate — ${est.projectName} (${est.version})`} attachment={`${est.projectName} — Estimate ${est.version}.pdf`} />
-                    <button onClick={() => { setMoreOpen(false); setPreview(true); }} type="button" className={`${ghostBtn} w-full justify-start`}>
-                      <Eye className="h-4 w-4" /> {t("Preview & Print")}
-                    </button>
-                  </div>
-                </>
-              ) : null}
             </div>
-          </div>
-        </div>
+          </>
+        ) : null}
+      </div>
+    </>
+  );
 
-        {/* Row 2 — project identity. Built-up Area joins the other fields instead of
-            floating in the title row: it's a field, so it belongs with the fields. */}
-        <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-6">
+  const settingsDrawer = (
+    <Card className={`est-card no-print p-4 ${guideRunning || !drawerSlot ? "" : "absolute right-0 top-0 w-full max-w-6xl shadow-2xl"}`}>
+      <div className="mb-3 flex items-center gap-2">
+        <SlidersHorizontal className="h-4 w-4 text-muted" />
+        <span className="text-sm font-semibold text-fg">{t("Estimate settings")}</span>
+        <span className="ml-2 inline-flex items-center gap-1 text-[11px] uppercase tracking-wide text-faint">
+          <LayoutGrid className="h-3.5 w-3.5" /> {t("Active template")}
+        </span>
+        {activeTemplate ? <Badge tone="green">{activeTemplate}</Badge> : <Badge tone="slate">{t("none — blank start")}</Badge>}
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(false)}
+          aria-label={t("Close")}
+          title={t("Close")}
+          className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Project identity. */}
+      <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label={t("Project name")}>
+          <input value={est.projectName} onChange={(e) => patchMeta({ projectName: e.target.value })} title={est.projectName} className={metaInput} aria-label={t("Project name")} />
+        </Field>
           <Field guide="est-project-no" label={t("Project No.")}>
             <input value={est.projectId ?? ""} onChange={(e) => patchMeta({ projectId: e.target.value })} placeholder="—" className={metaInput} />
           </Field>
@@ -974,11 +955,10 @@ ${!preview ? `@media print {
               className={metaInput}
             />
           </Field>
-        </div>
+      </div>
 
-        {/* Row 3 — settings toolbar: Pricing · Cost Database · View as three equal
-            columns on one row (stacks on small screens). */}
-        <div className="mt-4 flex flex-nowrap items-stretch gap-3 border-t border-border pt-4">
+      {/* Pricing · Cost Database · View · Copy (wraps on small screens). */}
+      <div className="mt-4 flex flex-wrap items-stretch gap-3 border-t border-border pt-4">
           <ToolGroup guide="est-pricing" label={t("Pricing")} className="shrink-0">
             <span className="inline-flex flex-col">
               <span className="inline-flex items-baseline gap-1">
@@ -1273,39 +1253,77 @@ ${!preview ? `@media print {
             </div>
           </ToolGroup>
 
-          {/* TOTAL CONSTRUCTION COST — the number everyone in the room is actually
-            * asking for, at the top of the sheet rather than a scroll away under the
-            * build-up. Same `grandTotal` the summary and the printed sheet use:
-            * direct cost + general conditions + profit + BBO.
-            *
-            * Both units show WITHOUT the "$ USD" switch, on purpose. That switch
-            * governs what the printed sheet and its columns carry; this tile is the
-            * quick read on screen, and an owner who thinks in dollars should not have
-            * to turn on a print setting to get one. The USD line is dropped when there
-            * is no rate to convert with, rather than printing the local figure twice
-            * under a dollar sign. */}
-          <div data-guide="est-total" className="ml-auto flex shrink-0 flex-col justify-center rounded-lg border border-brand/40 bg-brand/10 px-4 py-2 text-right">
-            <div className="text-[10px] font-medium uppercase tracking-wide text-brand/80">
-              {t("Total construction cost")}
-            </div>
-            <div className="whitespace-nowrap text-xl font-bold leading-tight tabular-nums text-fg">
-              {est.currency} {nf0(grandTotal)}
-            </div>
-            {usdRate > 0 && est.currency.toUpperCase() !== "USD" ? (
-              <div className="whitespace-nowrap text-xs font-semibold tabular-nums text-brand">
-                $ {nf0(usdAmt(grandTotal))} USD
-                <span className="ml-1 font-normal text-faint">@ {usdRate.toFixed(4)}</span>
-              </div>
-            ) : null}
-          </div>
+        <ToolGroup label={t("Copy")} className="shrink-0">
+          <button
+            type="button"
+            onClick={() => setCopyOpen(true)}
+            disabled={selectedTaskCount === 0}
+            title={
+              selectedTaskCount === 0
+                ? t("Tick the tasks or sections you want to copy, then press this.")
+                : selectedTaskCount === 1
+                  ? t("Copy 1 selected task to another project")
+                  : fmt(t("Copy {count} selected tasks to another project"), { count: selectedTaskCount })
+            }
+            className={`${ghostBtn} disabled:cursor-not-allowed disabled:opacity-40`}
+          >
+            <Copy className="h-4 w-4" /> {t("Copy to project")}
+          </button>
+          {/* COPY SECTION OVER — pull sections from another Job Order's estimate.
+              A locked version is frozen, so the button says so instead. */}
+          <button
+            type="button"
+            onClick={() => setCopyOverOpen(true)}
+            disabled={est.locked}
+            title={est.locked ? t("This version is locked. Unlock it before making changes.") : t("Copy sections over from another Job Order's estimate")}
+            className={`${ghostBtn} disabled:cursor-not-allowed disabled:opacity-40`}
+          >
+            <Import className="h-4 w-4" /> {t("Copy Section over")}
+          </button>
+        </ToolGroup>
+      </div>
+    </Card>
+  );
+
+  const body = (
+    <div className="space-y-5">
+      {/* Preview-only centered project line (single row) — mirrors the per-page print header. */}
+      {preview && (
+        <div className="only-preview text-center text-xs leading-tight text-muted">
+          <span className="font-semibold text-fg">{est.projectName}</span> · No. {est.projectId ?? "—"} · {est.location} · {t("Ver")} {est.version} · {est.date}
         </div>
-        {saved ? (
-          <div data-guide="est-status-banner" className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-400">
-            <Check className="h-4 w-4" /> {t("Estimate captured locally — persistence goes live with the database (Supabase).")}
-          </div>
-        ) : null}
-      </Card>
       )}
+      {copyOpen ? (
+        <CopyTasksDialog
+          sourceEstimateId={est.id}
+          sourceCurrency={est.currency}
+          categories={est.categories}
+          selection={{ sections: [...selSections], items: [...selItems] }}
+          onClose={() => setCopyOpen(false)}
+          onCopied={() => clearSelection()}
+        />
+      ) : null}
+      {copyOverOpen ? (
+        <CopySectionOverDialog
+          targetEstimateId={est.id}
+          targetCurrency={est.currency}
+          newId={newId}
+          onClose={() => setCopyOverOpen(false)}
+          onCopy={(cats) => {
+            setEst((e) => ({ ...e, categories: [...e.categories, ...cats] }));
+            setSaved(false);
+          }}
+        />
+      ) : null}
+
+      {/* Sheet header. Status, total and Save sit in the workspace bar (headerSlot);
+          the set-once controls (project fields, pricing, cost database, view, copy)
+          sit in the Settings drawer (drawerSlot), so the sheet starts right under
+          the bar. Hidden in preview & print. While the INTERACTIVE-GUIDE runs the
+          drawer is held open and laid out in the page flow, so the tour can light
+          every field without covering the sheet it walks through next. */}
+      {!preview && (headerSlot ? createPortal(headerBar, headerSlot) : <Card className="est-card no-print flex flex-wrap items-center justify-end gap-2 p-3">{headerBar}</Card>)}
+      {!preview && (settingsOpen || guideRunning) ? (drawerSlot && !guideRunning ? createPortal(settingsDrawer, drawerSlot) : settingsDrawer) : null}
 
       {/* Sheet — full detail; hidden when Client Version is on. */}
       {!clientVersion && (
@@ -2175,6 +2193,7 @@ ${!preview ? `@media print {
                 coverPage={coverOn}
                 coverImage={coverImage}
                 coverFit={coverFit}
+                coverPlan={budget?.cover?.plan ?? null}
                 coverTotalDisplay={dualMoney(grandTotal)}
                 usdSecondary={usdSecondary}
                 usdRate={usdRate}

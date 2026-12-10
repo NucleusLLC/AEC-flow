@@ -153,6 +153,9 @@ export default defineConfig({
       // Who may change role, status and email on a member record. Named file, same
       // reason as every entry above — pure module, no Prisma, no session.
       "lib/team/member-write-policy.test.ts",
+      // Security audit D-6: who may take the dangerous actions (Director / Admin
+      // only), VIEWER read-only, no self-approved leave. Pure module, no Prisma.
+      "lib/permissions/role-gates.test.ts",
       // Building Permit module. Three named files, same reason as every entry
       // above: the register arithmetic and the zod gate are pure, and the enum
       // tripwire reads prisma/schema.prisma off disk as text rather than
@@ -168,6 +171,8 @@ export default defineConfig({
       "lib/building-permits/print-filter.test.ts",
       // Revision deadline: when the dashboard starts blinking, and when it stops. Pure.
       "lib/building-permits/revision-reminder.test.ts",
+      // DISMISS on the dashboards' permit alerts: personal, tied to one date. Pure.
+      "lib/building-permits/alert-dismissals.test.ts",
       // Permit DEADLINES: yellow, red inside 14 days, blinking inside 3. Pure.
       "lib/building-permits/deadlines.test.ts",
       // Process summary (SITREP): chronology, open actions, the AI dossier, and
@@ -314,6 +319,7 @@ export default defineConfig({
       // (descriptions, order, zero prices, provenance), and the PO number with its
       // lost-race retry against a faked Prisma. Named files, no database.
       "lib/api/v1/po-import.test.ts",
+      "lib/imports/cadgen-boq.test.ts",
       "lib/data/api-v1-po-import.test.ts",
     ],
     environment: "node",
