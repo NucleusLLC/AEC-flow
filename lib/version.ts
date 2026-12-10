@@ -345,8 +345,16 @@
  *   switches that light off for the signed-in user only (stored on their own preferences), until
  *   the date on that alert changes. A "N dismissed · RESTORE" line brings them back. Recording the
  *   revision or marking the deadline MET still clears it for everybody. No SQL.
+ * 0.52.0 (10 DEC 2026): feat — compact Estimates header. The page heading now shows on the
+ *   estimates list only. Inside an estimate one two-line bar carries everything: line 1 = back,
+ *   project number and name, client, area, version, save status, total construction cost, Save and
+ *   more; line 2 = the tabs plus Lock / New Version / Print (icons below 1800px) and a Settings
+ *   toggle. Project fields, pricing, cost database, view, print control and copy moved into a
+ *   Settings drawer that opens over the sheet (Escape closes it) and stays open in the page flow
+ *   while the INTERACTIVE-GUIDE runs. The stale "captured locally" banner is gone. The photo
+ *   background's Shuffle button moved into the top bar. Layout only; no calculation changes. No SQL.
  */
-export const APP_VERSION = "0.51.0";
+export const APP_VERSION = "0.52.0";
 
 /**
  * Bright Turquoise — the colour a version is shown in, everywhere it appears.

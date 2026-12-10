@@ -13,6 +13,7 @@
 import { ESTIMATES_GUIDE } from "@/lib/guide/registry";
 import { GuideTour } from "./guide-tour";
 
-export function EstimateGuide() {
-  return <GuideTour guide={ESTIMATES_GUIDE} />;
+/** `onRunningChange` lets the editor hold its Settings drawer open while the tour runs. */
+export function EstimateGuide({ onRunningChange }: { onRunningChange?: (running: boolean) => void } = {}) {
+  return <GuideTour guide={ESTIMATES_GUIDE} onRunningChange={onRunningChange} />;
 }

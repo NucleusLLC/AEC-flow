@@ -830,6 +830,8 @@ export const estimates: Dict = {
   "The model did not return a structured article.": "O modelo não retornou um artigo estruturado.",
   "AI request failed.": "A solicitação à IA falhou.",
   "The copy could not be completed.": "Não foi possível concluir a cópia.",
+  "Estimate settings": "Configurações do orçamento",
+  "Project fields, pricing, cost database and view": "Dados do projeto, preços, base de custos e visualização",
   "Copy Section over": "Copiar seção de outro orçamento",
   "Copy sections over from another Job Order's estimate": "Copiar seções do orçamento de outra ordem de serviço",
   "Complete": "Concluído",
